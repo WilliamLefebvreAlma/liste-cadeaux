@@ -1,0 +1,6 @@
+# Ce fichier dit aux robots des moteurs de recherche (Google, Bing…) ce qu'ils ont le droit de visiter.
+# Ici : tout le site est autorisé.
+# (Les listes, cadeaux et messages restent privés : ils sont derrière la connexion
+#  et protégés par les règles RLS. Un robot n'a pas de compte, il ne voit que l'accueil.)
+User-agent: *
+Allow: /
