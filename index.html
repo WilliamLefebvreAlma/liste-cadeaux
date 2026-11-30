@@ -20,7 +20,12 @@
 
     <!-- PWA : la « carte d'identité » de l'application (nom, icônes, couleurs) -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#aa3bff" />
+    <meta name="theme-color" content="#c1121f" />
+
+    <!-- Police de Noël pour les titres (Google Fonts) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet" />
 
     <!-- Spécial iPhone : icône sur l'écran d'accueil et ouverture plein écran -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -28,8 +33,19 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
+    <!-- On applique le thème choisi (clair / foncé) AVANT d'afficher la page,
+         pour éviter un « flash » de la mauvaise couleur au chargement -->
+    <script>
+      try {
+        const theme = localStorage.getItem('theme')
+        if (theme) document.documentElement.dataset.theme = theme
+      } catch (e) {}
+    </script>
   </head>
   <body>
+    <!-- Bouton pour passer du thème clair (beige) au thème foncé (vert sapin) -->
+    <button id="btn-theme" type="button" aria-label="Changer de thème"></button>
     <div id="app"></div>
     <script type="module" src="/src/main.js"></script>
   </body>

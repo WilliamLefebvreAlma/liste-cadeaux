@@ -1,338 +1,542 @@
+/* =====================================================================
+   Thème Noël 🎄
+   Toutes les couleurs sont définies ici, une seule fois (les « variables »).
+   Pour changer de thème plus tard, il suffira de modifier ce bloc.
+   ===================================================================== */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --bg: #fbf6ee;          /* fond crème */
+  --surface: #ffffff;     /* fond des cartes */
+  --text: #3d3030;        /* texte normal */
+  --text-doux: #7a6a64;   /* texte secondaire (dates, aides) */
+  --titre: #9e1b1f;       /* titres : rouge sapin de Noël */
+  --rouge: #c1121f;       /* boutons principaux */
+  --rouge-fonce: #9e0e19;
+  --vert: #1d6b3d;        /* « Je l'offre », cochages */
+  --vert-clair: #e5f2e9;
+  --or: #d4a017;          /* petites touches dorées */
+  --bordure: #eadfce;     /* petites lignes de séparation (discrètes) */
+  --contour: #2b2220;     /* contours des cartes, champs et boutons (presque noir) */
+  --ombre: 0 2px 8px rgba(80, 40, 20, 0.08);
+  --rayon: 14px;          /* arrondi des cartes */
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --police: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --police-titre: 'Mountains of Christmas', Georgia, serif;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
   color-scheme: light dark;
+  font: 16px/1.5 var(--police);
   color: var(--text);
   background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
+/* Mode sombre « nuit d'hiver ».
+   Il s'applique dans deux cas :
+   1) la personne a choisi « foncé » avec le bouton 🌙 (data-theme="dark") ;
+   2) elle n'a rien choisi, et son appareil est réglé en mode sombre. */
+:root[data-theme='dark'] {
+  --bg: #0e1d16;
+  --surface: #162a20;
+  --text: #ece5d8;
+  --text-doux: #a99f90;
+  --titre: #ff8a8a;
+  --rouge: #e03a3e;
+  --rouge-fonce: #c42a2e;
+  --vert: #4cb878;
+  --vert-clair: #1d3a2a;
+  --or: #f2c14e;
+  --bordure: #2a4436;
+  --contour: #2a4436;     /* en foncé, on garde des contours discrets */
+  --ombre: 0 2px 10px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+  :root:not([data-theme='light']) {
+    --bg: #0e1d16;
+    --surface: #162a20;
+    --text: #ece5d8;
+    --text-doux: #a99f90;
+    --titre: #ff8a8a;
+    --rouge: #e03a3e;
+    --rouge-fonce: #c42a2e;
+    --vert: #4cb878;
+    --vert-clair: #1d3a2a;
+    --or: #f2c14e;
+    --bordure: #2a4436;
+    --contour: #2a4436;
+    --ombre: 0 2px 10px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
   }
 }
+/* Thème clair choisi avec le bouton ☀️ : on garde les couleurs beiges du haut */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
 
+/* Le bouton ☀️ / 🌙 en haut à droite de l'écran */
+#btn-theme {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 16px);
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 10;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1;
+  box-shadow: var(--ombre);
+}
+/* Sur téléphone, on descend le titre pour qu'il ne passe pas sous le bouton */
+@media (max-width: 700px) {
+  #app h1 { margin-top: 64px; }
+}
+
+/* ---------- Page ---------- */
 body {
   margin: 0;
+  min-height: 100vh;
+  /* Pas de fond ici : il vient de :root, pour que la neige reste visible */
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+/* Bande « sucre d'orge » tout en haut */
+body::before {
+  content: '';
+  display: block;
+  height: 8px;
+  background: repeating-linear-gradient(-45deg, var(--rouge) 0 12px, #fff 12px 24px);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+/* Neige qui tombe doucement (purement décoratif, ne gêne pas les clics) */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.5;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, var(--or), transparent),
+    radial-gradient(2px 2px at 90px 120px, #c9d6df, transparent),
+    radial-gradient(3px 3px at 160px 60px, #c9d6df, transparent),
+    radial-gradient(2px 2px at 230px 180px, #c9d6df, transparent);
+  background-size: 260px 220px;
+  animation: neige 18s linear infinite;
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
+@keyframes neige {
+  from { background-position: 0 0; }
+  to   { background-position: 60px 440px; }
 }
-p {
-  margin: 0;
-}
-
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
-}
-
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
-  margin-bottom: 24px;
-
-  &:hover {
-    border-color: var(--accent-border);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-}
-
-.hero {
-  position: relative;
-
-  .base,
-  .framework,
-  .vite {
-    inset-inline: 0;
-    margin: 0 auto;
-  }
-
-  .base {
-    width: 170px;
-    position: relative;
-    z-index: 0;
-  }
-
-  .framework,
-  .vite {
-    position: absolute;
-  }
-
-  .framework {
-    z-index: 1;
-    top: 34px;
-    height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
-  }
-
-  .vite {
-    z-index: 0;
-    top: 107px;
-    height: 26px;
-    width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
-  }
+/* Pour les personnes qui ont demandé moins d'animations sur leur appareil */
+@media (prefers-reduced-motion: reduce) {
+  body::after { animation: none; }
 }
 
 #app {
-  width: 1126px;
-  max-width: 100%;
+  max-width: 640px;
   margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
   box-sizing: border-box;
-}
-
-#center {
-  display: flex;
-  flex-direction: column;
-  gap: 25px;
-  place-content: center;
-  place-items: center;
-  flex-grow: 1;
-
-  @media (max-width: 1024px) {
-    padding: 32px 20px 24px;
-    gap: 18px;
-  }
-}
-
-#next-steps {
-  display: flex;
-  border-top: 1px solid var(--border);
-  text-align: left;
-
-  & > div {
-    flex: 1 1 0;
-    padding: 32px;
-    @media (max-width: 1024px) {
-      padding: 24px 20px;
-    }
-  }
-
-  .icon {
-    margin-bottom: 16px;
-    width: 22px;
-    height: 22px;
-  }
-
-  @media (max-width: 1024px) {
-    flex-direction: column;
-    text-align: center;
-  }
-}
-
-#docs {
-  border-right: 1px solid var(--border);
-
-  @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
-}
-
-#next-steps ul {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  gap: 8px;
-  margin: 32px 0 0;
-
-  .logo {
-    height: 18px;
-  }
-
-  a {
-    color: var(--text-h);
-    font-size: 16px;
-    border-radius: 6px;
-    background: var(--social-bg);
-    display: flex;
-    padding: 6px 12px;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: box-shadow 0.3s;
-
-    &:hover {
-      box-shadow: var(--shadow);
-    }
-    .button-icon {
-      height: 18px;
-      width: 18px;
-    }
-  }
-
-  @media (max-width: 1024px) {
-    margin-top: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    li {
-      flex: 1 1 calc(50% - 8px);
-    }
-
-    a {
-      width: 100%;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-  }
-}
-
-#spacer {
-  height: 88px;
-  border-top: 1px solid var(--border);
-  @media (max-width: 1024px) {
-    height: 48px;
-  }
-}
-
-.ticks {
-  position: relative;
-  width: 100%;
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
-  }
-
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
-  }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
-  }
-}
-
-/* Étape 3 : bloc de discussion sous un cadeau */
-.discussion {
-  margin: 8px 0 12px;
-  padding: 8px 12px;
-  border-left: 3px solid var(--accent-border);
-  background: var(--accent-bg);
-  border-radius: 6px;
-}
-.discussion p {
-  margin: 4px 0;
-}
-
-/* Étape 4 : confort sur iPhone */
-#app {
   /* Laisse la place à l'encoche et à la barre du bas de l'iPhone */
-  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right))
-    env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+  padding: calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right))
+    calc(env(safe-area-inset-bottom) + 40px) max(16px, env(safe-area-inset-left));
 }
+
+/* ---------- Titres et textes ---------- */
+h1 {
+  font-family: var(--police-titre);
+  font-weight: 700;
+  font-size: 2.6rem;
+  line-height: 1.1;
+  color: var(--titre);
+  text-align: center;
+  margin: 24px 0 8px;
+}
+h1::after {
+  content: '❄ ✦ ❄';
+  display: block;
+  font-family: var(--police);
+  font-size: 0.9rem;
+  letter-spacing: 6px;
+  color: var(--or);
+  margin-top: 6px;
+}
+h2 {
+  font-size: 1.15rem;
+  color: var(--titre);
+  margin: 28px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px dashed var(--bordure);
+}
+p { margin: 0; }
+a { color: var(--vert); }
+
+.presentation {
+  text-align: center;
+  color: var(--text-doux);
+  margin: 0 auto 24px;
+  max-width: 480px;
+}
+#info, #proprio, #zone-code {
+  text-align: center;
+  color: var(--text-doux);
+  margin-bottom: 6px;
+}
+#zone-code:not(:empty) {
+  background: var(--surface);
+  border: 2px dashed var(--or);
+  border-radius: var(--rayon);
+  padding: 10px;
+  color: var(--text);
+  font-weight: 600;
+}
+#message {
+  color: var(--rouge);
+  text-align: center;
+  margin: 10px 0;
+}
+
+/* ---------- Champs et boutons ---------- */
 input,
 button {
-  /* 16px minimum : sinon l'iPhone zoome tout seul quand on touche un champ */
   font: inherit;
-  font-size: 16px;
-  padding: 8px 12px;
-  margin: 4px;
-  max-width: 100%;
+  font-size: 16px; /* 16px minimum : sinon l'iPhone zoome tout seul sur les champs */
   box-sizing: border-box;
+  max-width: 100%;
+}
+input {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--contour);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+input:focus {
+  outline: none;
+  border-color: var(--rouge);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rouge) 20%, transparent);
 }
 
-/* Texte de présentation sur l'écran d'accueil */
-.presentation {
-  max-width: 520px;
-  margin: 0 auto 20px;
+/* Bouton « normal » */
+button {
+  cursor: pointer;
+  padding: 10px 16px;
+  margin: 4px 4px 4px 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--contour);
+  background: var(--surface);
+  color: var(--text);
+  transition: transform 0.1s, background 0.2s;
+}
+button:hover { background: var(--vert-clair); }
+button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+/* Boutons principaux : rouge */
+#btn-connexion,
+#btn-creer-liste,
+#btn-rejoindre,
+#btn-ajouter,
+.btn-principal {
+  background: var(--rouge);
+  border-color: var(--rouge);
+  color: #fff;
+  font-weight: 600;
+}
+#btn-connexion:hover,
+#btn-creer-liste:hover,
+#btn-rejoindre:hover,
+#btn-ajouter:hover,
+.btn-principal:hover {
+  background: var(--rouge-fonce);
 }
 
-/* Bouton pour une action dangereuse (supprimer une liste) */
+/* Petits boutons discrets (Supprimer, Retirer, Annuler, ×…) */
+.btn-discret {
+  padding: 4px 12px;
+  font-size: 14px;
+  color: var(--text-doux);
+  background: transparent;
+}
+
+/* « Je l'offre » : vert */
+.btn-offrir {
+  padding: 6px 14px;
+  font-size: 14px;
+  background: var(--vert);
+  border-color: var(--vert);
+  color: #fff;
+  font-weight: 600;
+}
+.btn-offrir:hover { background: var(--vert); filter: brightness(1.1); }
+
+#btn-retour {
+  border: none;
+  background: transparent;
+  color: var(--text-doux);
+  padding: 8px 0;
+  margin-top: 12px;
+}
+#btn-deconnexion {
+  display: block;
+  margin: 32px auto 0;
+  font-size: 14px;
+  color: var(--text-doux);
+}
+
+/* Supprimer une liste : bouton rouge en contour */
 button.danger {
-  margin-top: 24px;
-  color: #c62828;
-  border: 1px solid #c62828;
+  display: block;
+  margin: 32px auto 0;
+  color: var(--rouge);
+  border-color: var(--rouge);
+  background: transparent;
+}
+button.danger:hover { background: color-mix(in srgb, var(--rouge) 10%, transparent); }
+
+/* ---------- Listes (accueil) ---------- */
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+}
+#mes-listes li button,
+#listes-invitees li button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 0 0 10px;
+  padding: 14px 18px;
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+  font-weight: 600;
+  color: var(--text);
+}
+#mes-listes li button::before { content: '🎁  '; }
+#listes-invitees li button::before { content: '🎄  '; }
+#mes-listes li button:hover,
+#listes-invitees li button:hover {
+  border-color: var(--or);
+}
+
+/* Les deux sections de l'accueil : deux grands blocs bien séparés */
+.section {
+  background: var(--surface);
+  border: 1.5px solid var(--contour);
+  border-radius: 18px;
+  box-shadow: var(--ombre);
+  padding: 4px 18px 18px;
+  margin: 24px 0;
+}
+.section-mes-listes { border-top: 6px solid var(--rouge); }
+.section-invitees   { border-top: 6px solid var(--vert); }
+.section h2 { margin-top: 16px; }
+.section-invitees h2 { color: var(--vert); }
+
+/* Dans une section, les cartes de listes prennent la couleur du fond de page,
+   pour se détacher du bloc blanc */
+.section #mes-listes li button,
+.section #listes-invitees li button {
+  background: var(--bg);
+  box-shadow: none;
+}
+#mes-listes li button::before,
+#listes-invitees li button::before { content: ''; }
+
+/* Titre de section + bouton « ➕ Rejoindre » sur la même ligne */
+.entete-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 2px dashed var(--bordure);
+  margin: 16px 0 10px;
+}
+.entete-section h2 {
+  border: none;
+  margin: 0;
+  padding-bottom: 6px;
+}
+.entete-section button { flex-shrink: 0; color: var(--vert); border-color: var(--vert); }
+
+li.vide {
+  color: var(--text-doux);
+  font-size: 15px;
+  padding: 6px 0 10px;
+}
+
+/* ---------- Boîte d'invitations (accueil) ---------- */
+.boite {
+  background: var(--surface);
+  border: 2px dashed var(--or);
+  border-radius: 18px;
+  padding: 4px 18px 10px;
+  margin: 20px 0;
+}
+.boite h2 {
+  border: none;
+  margin: 12px 0 4px;
+  padding: 0;
+  font-size: 1.05rem;
+}
+/* La petite bulle avec le nombre d'invitations (cachée s'il n'y en a pas) */
+.pastille {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--rouge);
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+  vertical-align: middle;
+}
+.pastille:empty { display: none; }
+#boite-invitations li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--bordure);
+}
+#boite-invitations li.vide { border-top: none; display: block; }
+.texte-invitation { flex: 1 1 100%; }
+
+/* ---------- Inviter par courriel (colonne des invités, propriétaire) ---------- */
+#zone-inviter h3 {
+  font-size: 1rem;
+  color: var(--vert);
+  margin: 18px 0 4px;
+}
+#message-invite { font-size: 14px; color: var(--text-doux); }
+#invitations-attente li {
+  font-size: 14px;
+  color: var(--text-doux);
+  padding: 4px 0;
+  word-break: break-word;
+}
+
+/* ---------- Pop-up « Rejoindre une liste » ---------- */
+dialog {
+  border: 1.5px solid var(--contour);
+  border-radius: 18px;
+  padding: 8px 22px 20px;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  max-width: 400px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  border-top: 6px solid var(--vert);
+}
+dialog::backdrop {
+  background: rgba(20, 10, 10, 0.55);
+}
+dialog h2 { color: var(--vert); }
+#message-popup { color: var(--rouge); font-size: 15px; }
+.popup-boutons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ---------- Cadeaux (écran d'une liste) ---------- */
+#cadeaux li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1.5px solid var(--contour);
+  border-left: 5px solid var(--rouge);
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.nom-cadeau {
+  flex: 1 1 100%;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.statut {
+  color: var(--vert);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* ---------- Écran d'une liste : deux colonnes ---------- */
+/* Quand la page contient des colonnes, on lui donne plus de largeur */
+#app:has(.colonnes) {
+  max-width: 980px;
+}
+
+/* La colonne des invités : un bloc blanc avec une bande verte */
+.col-invites {
+  background: var(--surface);
+  border-radius: 18px;
+  border: 1.5px solid var(--contour);
+  border-top: 6px solid var(--vert);
+  box-shadow: var(--ombre);
+  padding: 4px 18px 14px;
+  margin-top: 28px;
+}
+.col-invites h2 {
+  color: var(--vert);
+  margin-top: 16px;
+}
+
+/* Écran assez large (ordinateur, tablette) : cadeaux à gauche, invités à droite */
+@media (min-width: 768px) {
+  .colonnes {
+    display: grid;
+    grid-template-columns: 1fr 280px; /* gauche : tout l'espace restant ; droite : 280px */
+    gap: 28px;
+    align-items: start;
+  }
+  .col-invites {
+    position: sticky; /* la colonne reste visible quand on fait défiler les cadeaux */
+    top: 16px;
+  }
+}
+
+/* Invités */
+#invites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bordure);
+  font-size: 15px;
+  word-break: break-word;
+}
+#invites li:last-child { border-bottom: none; }
+
+/* ---------- Discussion sous un cadeau ---------- */
+.discussion {
+  flex: 1 1 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  background: var(--vert-clair);
+  border-radius: 10px;
+}
+.discussion p {
+  margin: 4px 0 8px;
+  font-size: 15px;
+}
+.discussion input {
+  margin: 8px 0 4px;
+}
+
+/* ---------- Bouton de test (développement seulement) ---------- */
+#zone-test {
+  margin-top: 32px;
+  font-size: 14px;
+  color: var(--text-doux);
 }
