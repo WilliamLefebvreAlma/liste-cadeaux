@@ -14,6 +14,7 @@
   --vert: #1d6b3d;        /* « Je l'offre », cochages */
   --vert-clair: #e5f2e9;
   --or: #d4a017;          /* petites touches dorées */
+  --or-texte: #8a6500;    /* doré plus foncé, pour du texte lisible sur le beige */
   --bordure: #eadfce;     /* petites lignes de séparation (discrètes) */
   --contour: #2b2220;     /* contours des cartes, champs et boutons (presque noir) */
   --ombre: 0 2px 8px rgba(80, 40, 20, 0.08);
@@ -44,6 +45,7 @@
   --vert: #4cb878;
   --vert-clair: #1d3a2a;
   --or: #f2c14e;
+  --or-texte: #f2c14e;
   --bordure: #2a4436;
   --contour: #2a4436;     /* en foncé, on garde des contours discrets */
   --ombre: 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -61,6 +63,7 @@
     --vert: #4cb878;
     --vert-clair: #1d3a2a;
     --or: #f2c14e;
+    --or-texte: #f2c14e;
     --bordure: #2a4436;
     --contour: #2a4436;
     --ombre: 0 2px 10px rgba(0, 0, 0, 0.35);
@@ -192,6 +195,61 @@ a { color: var(--vert); }
   color: var(--rouge);
   text-align: center;
   margin: 10px 0;
+}
+/* Profil : « 👤 Marie · marie@exemple.com ✏️ », centré sous le titre */
+#profil {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-doux);
+  margin-bottom: 8px;
+}
+#profil-nom {
+  font-weight: 700;
+  color: var(--text);
+}
+#profil-courriel {
+  flex-basis: 100%; /* le courriel passe sur sa propre ligne, sous le nom */
+  text-align: center;
+  font-size: 14px;
+  word-break: break-word;
+}
+#btn-modifier-nom {
+  padding: 2px 10px;
+  margin: 0;
+}
+#message-nom { color: var(--rouge); font-size: 15px; }
+#popup-nom { border-top-color: var(--rouge); }
+#popup-nom h2 { color: var(--titre); }
+
+/* Un message d'information (pas une erreur) : en vert */
+#message.info {
+  color: var(--vert);
+  font-weight: 600;
+}
+/* Le bouton « 🔗 Copier le lien » dans le cadre du code d'invitation */
+#zone-code button {
+  margin-top: 8px;
+}
+
+/* Le bouton « ✏️ Renommer la liste », centré sous le titre */
+#zone-renommer {
+  text-align: center;
+  margin-bottom: 8px;
+}
+#message-renommer { color: var(--rouge); font-size: 15px; }
+#popup-renommer { border-top-color: var(--rouge); }
+#popup-renommer h2 { color: var(--titre); }
+
+/* Le message technique, en petit, sous un message d'erreur inconnu */
+.detail-technique {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-doux);
+  word-break: break-word;
 }
 
 /* ---------- Champs et boutons ---------- */
@@ -345,6 +403,15 @@ ul {
 #mes-listes li button::before,
 #listes-invitees li button::before { content: ''; }
 
+/* Sous le titre d'une liste où je suis invité(e) : « Liste de Marie » */
+.proprio-liste {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-doux);
+}
+
 /* Titre de section + bouton « ➕ Rejoindre » sur la même ligne */
 .entete-section {
   display: flex;
@@ -360,6 +427,13 @@ ul {
   padding-bottom: 6px;
 }
 .entete-section button { flex-shrink: 0; color: var(--vert); border-color: var(--vert); }
+/* Dans « Mes listes » (bloc rouge), le bouton « + Nouvelle liste » est rouge */
+.section-mes-listes .entete-section button { color: var(--rouge); border-color: var(--rouge); }
+
+/* Pop-up « Nouvelle liste » : bande rouge comme le bloc « Mes listes » */
+#popup-creer { border-top-color: var(--rouge); }
+#popup-creer h2 { color: var(--titre); }
+#message-creer { color: var(--rouge); font-size: 15px; }
 
 li.vide {
   color: var(--text-doux);
@@ -458,6 +532,180 @@ dialog h2 { color: var(--vert); }
   padding: 12px 14px;
   margin-bottom: 12px;
 }
+/* Titre d'une section de prix (« 💰 Moins de 25 $ ») : pas une carte, juste un titre */
+#cadeaux li.tranche-titre,
+#cadeaux li.vide {
+  display: block;
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 18px 0 8px;
+}
+#cadeaux li.tranche-titre {
+  font-weight: 700;
+  color: var(--or-texte);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+#cadeaux li.tranche-titre:first-child { margin-top: 4px; }
+
+/* Le prix d'un cadeau, à droite de son nom */
+.nom-cadeau {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+/* L'emoji automatique devant le nom du cadeau */
+.emoji-cadeau {
+  flex-shrink: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  align-self: center;
+}
+.texte-nom-cadeau {
+  flex: 1; /* le nom prend l'espace du milieu, le prix reste à droite */
+}
+/* La description sous le nom du cadeau */
+.description-cadeau {
+  flex: 1 1 100%;
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--text-doux);
+  white-space: pre-line; /* garde les retours à la ligne écrits par le propriétaire */
+  word-break: break-word;
+}
+
+/* Le grand champ de la description dans la pop-up (même style que les autres champs) */
+textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 16px;
+  border: 1.5px solid var(--contour);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+textarea:focus {
+  outline: none;
+  border-color: var(--rouge);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rouge) 20%, transparent);
+}
+
+/* ---------- Messages anonymes (étape 13) ---------- */
+#zone-anonyme {
+  text-align: center;
+  margin: 6px 0 10px;
+}
+#popup-anonyme {
+  border-top-color: var(--or);
+  max-height: 85vh; /* sur un petit écran, la pop-up défile au lieu de dépasser */
+  overflow-y: auto;
+}
+#popup-anonyme h2 { color: var(--titre); }
+.conversation-anonyme {
+  border-top: 1px dashed var(--bordure);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+.conversation-anonyme h3 {
+  font-size: 1rem;
+  margin: 4px 0 8px;
+  color: var(--text);
+}
+/* Une bulle de conversation : à droite pour mes messages, à gauche pour l'autre */
+.msg-anonyme {
+  max-width: 85%;
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: 14px;
+  word-break: break-word;
+}
+.msg-anonyme small {
+  display: block;
+  font-size: 12px;
+  color: var(--text-doux);
+  margin-bottom: 2px;
+}
+.msg-moi {
+  margin-left: auto;
+  background: var(--vert-clair);
+  border-bottom-right-radius: 4px;
+}
+.msg-autre {
+  margin-right: auto;
+  background: var(--bg);
+  border: 1px solid var(--bordure);
+  border-bottom-left-radius: 4px;
+}
+.zone-envoi input { margin-bottom: 4px; }
+.message-envoi { color: var(--rouge); font-size: 14px; }
+
+/* Petite bulle de message en bas de l'écran (ex. l'easter egg 🥚) */
+.bulle {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  transform: translateX(-50%);
+  z-index: 100;
+  width: max-content; /* la bulle prend la largeur de son texte… */
+  max-width: calc(100% - 32px); /* … sans dépasser de l'écran */
+  box-sizing: border-box;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: var(--vert);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  animation: bulle-entree 0.35s ease-out;
+  transition: opacity 0.4s;
+}
+.bulle-sortie { opacity: 0; }
+@keyframes bulle-entree {
+  from { transform: translate(-50%, 20px) scale(0.9); opacity: 0; }
+  to   { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bulle { animation: none; }
+}
+
+/* Petit texte d'aide sous un champ */
+.aide {
+  font-size: 13px;
+  color: var(--text-doux);
+  margin: 2px 0 6px;
+}
+
+#apercu-emoji {
+  font-size: 1.2rem;
+}
+.prix-cadeau {
+  flex-shrink: 0;
+  color: var(--vert);
+  font-weight: 700;
+}
+
+/* Pop-up « Ajouter / Modifier un cadeau » : petites étiquettes au-dessus des champs */
+dialog label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-doux);
+  margin-top: 10px;
+}
+dialog label + input { margin-top: 4px; }
+#message-popup-cadeau { color: var(--rouge); font-size: 15px; }
+#popup-cadeau { border-top-color: var(--rouge); }
+#popup-cadeau h2 { color: var(--titre); }
+
 .nom-cadeau {
   flex: 1 1 100%;
   font-weight: 600;

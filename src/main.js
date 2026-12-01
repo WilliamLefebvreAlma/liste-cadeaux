@@ -1,11 +1,150 @@
 import './style.css'
 import { supabase } from './supabaseClient.js'
+import { emojiPourCadeau, nomAffiche, estCadeauInfini, messageInfini } from './emojis.js'
 
 const app = document.querySelector('#app')
 
 // Les discussions (étape 3) qui sont ouvertes à l'écran, pour les garder
 // ouvertes quand on recharge la liste des cadeaux
 const discussionsOuvertes = new Set()
+
+// Les sections de prix, calculées automatiquement à partir du prix de chaque cadeau.
+// Un cadeau va dans la PREMIÈRE section dont il ne dépasse pas le maximum.
+// (Pour changer les sections, il suffit de modifier cette liste.)
+const CATEGORIES_PRIX = [
+  { max: 25, nom: '25 $ et moins' },
+  { max: 50, nom: '50 $ et moins' },
+  { max: 75, nom: '75 $ et moins' },
+  { max: 100, nom: '100 $ et moins' },
+  { max: Infinity, nom: 'Plus de 100 $' },
+]
+
+// Dans quelle section va ce prix ? (renvoie sa position dans CATEGORIES_PRIX)
+// Les anciens cadeaux sans prix vont dans une section « Prix non précisé », à la fin.
+function rangCategorie(prix) {
+  if (prix === null || prix === undefined) return CATEGORIES_PRIX.length
+  return CATEGORIES_PRIX.findIndex((c) => Number(prix) <= c.max)
+}
+
+// 24.9 → « 24,90 $ »
+function formaterPrix(prix) {
+  return Number(prix).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' })
+}
+
+// ---------- Messages d'erreur clairs, en français ----------
+// Supabase renvoie des messages techniques en anglais (« Invalid login credentials »…).
+// Cette fonction les traduit en phrases compréhensibles.
+// « quoi » décrit l'action ratée, ex. « de charger les cadeaux ».
+// Renvoie { texte, connu } : « connu » est faux quand on ne reconnaît pas l'erreur.
+function traduireErreur(error, quoi) {
+  const msg = (error && error.message) || ''
+
+  // Les erreurs lancées par NOS fonctions SQL (« raise exception ») sont déjà en français
+  if (error && error.code === 'P0001') return { texte: msg, connu: true }
+
+  const traductions = [
+    [/Failed to fetch|NetworkError|Load failed/i, 'Pas de connexion Internet. Vérifie ta connexion et réessaie.'],
+    [/Invalid login credentials/i, 'Courriel ou mot de passe incorrect.'],
+    [/already registered|already been registered|already exists/i, 'Un compte existe déjà avec ce courriel. Essaie plutôt de te connecter.'],
+    [/Email not confirmed/i, "Ton courriel n'est pas encore confirmé. Clique sur le lien que tu as reçu par courriel."],
+    [/Password should be at least/i, 'Le mot de passe doit contenir au moins 6 caractères.'],
+    [/valid email|invalid format|validate email/i, 'Cette adresse courriel ne semble pas valide.'],
+    [/rate limit|too many/i, 'Trop de tentatives. Attends quelques minutes, puis réessaie.'],
+    [/row-level security|permission denied/i, "Tu n'as pas la permission de faire ça."],
+    [/JWT expired|refresh token/i, 'Ta session a expiré. Déconnecte-toi, puis reconnecte-toi.'],
+  ]
+  for (const [motif, texte] of traductions) {
+    if (motif.test(msg)) return { texte, connu: true }
+  }
+
+  // Erreur inconnue : un message général
+  return { texte: 'Oups, impossible ' + quoi + '. Réessaie dans un instant.', connu: false }
+}
+
+// Quand une règle de sécurité (RLS) refuse une modification, Supabase ne renvoie
+// PAS d'erreur : il modifie simplement 0 ligne. On fabrique alors cette erreur-ci,
+// pour que la personne sache que rien n'a été enregistré.
+const REFUS_SILENCIEUX = {
+  message: 'Aucune ligne modifiée : la base de données a refusé (règle de sécurité manquante ?)',
+}
+
+// Affiche une erreur dans un élément de la page.
+// Si l'erreur est inconnue, on ajoute le message technique en petit en dessous :
+// ça aide à trouver la cause (tu pourras me le copier).
+function afficherErreur(element, error, quoi) {
+  if (!element) return
+  const { texte, connu } = traduireErreur(error, quoi)
+  element.classList.remove('info') // une erreur s'affiche en rouge, pas en vert
+  element.textContent = texte
+  if (!connu && error && error.message) {
+    const detail = document.createElement('small')
+    detail.className = 'detail-technique'
+    detail.textContent = 'Détail technique : ' + error.message
+    element.append(detail)
+  }
+}
+
+// ---------- Petite bulle de message (en bas de l'écran, disparaît toute seule) ----------
+function afficherBulle(texte) {
+  document.querySelector('.bulle')?.remove() // une seule bulle à la fois
+  const bulle = document.createElement('div')
+  bulle.className = 'bulle'
+  bulle.setAttribute('role', 'status') // lu à voix haute par les lecteurs d'écran
+  bulle.textContent = texte
+  document.body.append(bulle)
+  setTimeout(() => bulle.classList.add('bulle-sortie'), 2600) // commence à disparaître
+  setTimeout(() => bulle.remove(), 3000)
+}
+
+// ---------- Pop-up « Ajouter / Modifier un cadeau » ----------
+// La même pop-up sert aux deux : si cadeauEnModification est vide, on ajoute ;
+// sinon, on modifie ce cadeau-là.
+let cadeauEnModification = null
+
+function ouvrirPopupCadeau(cadeau) {
+  cadeauEnModification = cadeau
+  document.querySelector('#titre-popup-cadeau').textContent = cadeau ? 'Modifier le cadeau' : 'Ajouter un cadeau'
+  document.querySelector('#btn-enregistrer-cadeau').textContent = cadeau ? 'Enregistrer' : 'Ajouter'
+  document.querySelector('#nom-cadeau').value = cadeau ? cadeau.nom : ''
+  document.querySelector('#apercu-emoji').textContent = emojiPourCadeau(cadeau ? cadeau.nom : '')
+  // On affiche le prix avec une virgule, comme on l'écrit au Québec (24,99)
+  document.querySelector('#prix-cadeau').value =
+    cadeau && cadeau.prix !== null ? String(cadeau.prix).replace('.', ',') : ''
+  document.querySelector('#lien-cadeau').value = cadeau && cadeau.lien ? cadeau.lien : ''
+  document.querySelector('#description-cadeau').value = cadeau && cadeau.description ? cadeau.description : ''
+  document.querySelector('#message-popup-cadeau').textContent = ''
+  document.querySelector('#popup-cadeau').showModal()
+  document.querySelector('#nom-cadeau').focus()
+}
+
+// ---------- Lien d'invitation (?rejoindre=CODE) ----------
+// Quand quelqu'un ouvre un lien d'invitation, on garde le code de côté
+// (dans le navigateur) jusqu'à ce que la personne soit connectée.
+// On utilise localStorage : le code survit même si la personne doit d'abord
+// créer son compte et confirmer son courriel.
+function memoriserCodeDuLien() {
+  const code = new URLSearchParams(location.search).get('rejoindre')
+  if (!code) return
+  try {
+    localStorage.setItem('code-a-rejoindre', code)
+  } catch (e) {}
+  // On enlève « ?rejoindre=… » de la barre d'adresse, pour faire propre
+  history.replaceState(null, '', location.pathname)
+}
+
+function lireCodeEnAttente() {
+  try {
+    return localStorage.getItem('code-a-rejoindre')
+  } catch (e) {
+    return null
+  }
+}
+
+function oublierCodeEnAttente() {
+  try {
+    localStorage.removeItem('code-a-rejoindre')
+  } catch (e) {}
+}
 
 // ---------- Écran 1 : connexion / création de compte ----------
 function afficherConnexion() {
@@ -24,28 +163,60 @@ function afficherConnexion() {
   `
   const message = document.querySelector('#message')
 
+  // Arrivé(e) par un lien d'invitation, mais pas encore connecté(e) ?
+  if (lireCodeEnAttente()) {
+    message.textContent = '🎁 On t\'a invité(e) à une liste ! Connecte-toi ou crée un compte pour la rejoindre.'
+    message.className = 'info'
+  }
+
   document.querySelector('#btn-inscription').addEventListener('click', async () => {
     const email = document.querySelector('#courriel').value
     const password = document.querySelector('#mdp').value
     const { error } = await supabase.auth.signUp({ email, password })
-    if (error) message.textContent = error.message
+    if (error) afficherErreur(message, error, 'de créer le compte')
     else demarrer()
   })
 
-  document.querySelector('#btn-connexion').addEventListener('click', async () => {
+  async function seConnecter() {
     const email = document.querySelector('#courriel').value
     const password = document.querySelector('#mdp').value
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) message.textContent = error.message
+    if (error) afficherErreur(message, error, 'de te connecter')
     else demarrer()
-  })
+  }
+  document.querySelector('#btn-connexion').addEventListener('click', seConnecter)
+
+  // La touche Entrée dans le champ courriel OU mot de passe = « Se connecter »
+  for (const id of ['#courriel', '#mdp']) {
+    document.querySelector(id).addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') seConnecter()
+    })
+  }
 }
 
 // ---------- Écran 2 : accueil ----------
 function afficherAccueil(user) {
   app.innerHTML = `
     <h1>Mes listes de cadeaux</h1>
-    <p id="info"></p>
+
+    <!-- Profil : mon nom, mon courriel, et un crayon pour modifier le nom -->
+    <div id="profil">
+      <span id="profil-nom"></span>
+      <button id="btn-modifier-nom" class="btn-discret" title="Modifier mon nom" aria-label="Modifier mon nom">✏️</button>
+      <span id="profil-courriel"></span>
+    </div>
+
+    <dialog id="popup-nom">
+      <h2>Mon nom</h2>
+      <p>C'est le nom que les autres verront sur les listes et dans les discussions.</p>
+      <label for="champ-nom">Nom</label>
+      <input id="champ-nom" maxlength="50" autocomplete="name" />
+      <p id="message-nom"></p>
+      <div class="popup-boutons">
+        <button id="btn-fermer-nom" class="btn-discret">Annuler</button>
+        <button id="btn-enregistrer-nom" class="btn-principal">Enregistrer</button>
+      </div>
+    </dialog>
 
     <!-- La petite boîte d'invitations reçues par courriel -->
     <section class="boite">
@@ -55,10 +226,11 @@ function afficherAccueil(user) {
 
     <!-- Section 1 : les listes que J'AI créées -->
     <section class="section section-mes-listes">
-      <h2>🎁 Mes listes</h2>
+      <div class="entete-section">
+        <h2>🎁 Mes listes</h2>
+        <button id="btn-ouvrir-creer" class="btn-discret" title="Créer une nouvelle liste">+ Nouvelle liste</button>
+      </div>
       <ul id="mes-listes"></ul>
-      <input id="titre-liste" placeholder="Nom de la nouvelle liste (ex. Noël 2026)" />
-      <button id="btn-creer-liste">Créer la liste</button>
       <p id="message"></p>
     </section>
 
@@ -76,6 +248,17 @@ function afficherAccueil(user) {
     <!-- La pop-up (fenêtre par-dessus la page) pour entrer un code d'invitation.
          <dialog> est un élément HTML fait exprès pour ça : il est caché tant
          qu'on ne l'ouvre pas avec showModal(). -->
+    <dialog id="popup-creer">
+      <h2>Nouvelle liste</h2>
+      <label for="titre-liste">Nom de la liste</label>
+      <input id="titre-liste" placeholder="ex. Noël 2026" maxlength="100" autocomplete="off" />
+      <p id="message-creer"></p>
+      <div class="popup-boutons">
+        <button id="btn-fermer-creer" class="btn-discret">Annuler</button>
+        <button id="btn-creer-liste" class="btn-principal">Créer la liste</button>
+      </div>
+    </dialog>
+
     <dialog id="popup-rejoindre">
       <h2>Rejoindre une liste</h2>
       <p>Entre le code d'invitation que t'a envoyé la personne qui a créé la liste.</p>
@@ -87,22 +270,100 @@ function afficherAccueil(user) {
       </div>
     </dialog>
   `
-  document.querySelector('#info').textContent = 'Connecté : ' + user.email
   const message = document.querySelector('#message')
+
+  // ----- Profil -----
+  const popupNom = document.querySelector('#popup-nom')
+  const champNom = document.querySelector('#champ-nom')
+  const messageNom = document.querySelector('#message-nom')
+  let monNom = ''
+
+  // Affiche « 👤 Marie · marie@exemple.com ✏️ »
+  function afficherProfil() {
+    document.querySelector('#profil-nom').textContent = '👤 ' + (monNom || 'Sans nom')
+    document.querySelector('#profil-courriel').textContent = user.email
+  }
+  afficherProfil()
+
+  // On va chercher mon nom dans la table profils
+  supabase
+    .from('profils')
+    .select('nom')
+    .eq('id', user.id)
+    .single()
+    .then(({ data }) => {
+      monNom = (data && data.nom) || ''
+      afficherProfil()
+    })
+
+  // Le crayon ouvre la pop-up, avec le nom actuel déjà sélectionné
+  document.querySelector('#btn-modifier-nom').addEventListener('click', () => {
+    champNom.value = monNom
+    messageNom.textContent = ''
+    popupNom.showModal()
+    champNom.select()
+  })
+  document.querySelector('#btn-fermer-nom').addEventListener('click', () => popupNom.close())
+  popupNom.addEventListener('click', (e) => {
+    if (e.target === popupNom) popupNom.close()
+  })
+
+  async function enregistrerNom() {
+    const nom = champNom.value.trim()
+    if (!nom) {
+      messageNom.textContent = 'Ton nom ne peut pas être vide.'
+      return
+    }
+    // .select() : la base renvoie la ligne modifiée. Si elle ne renvoie RIEN,
+    // c'est qu'une règle de sécurité a refusé la modification (sans erreur !).
+    const { data, error } = await supabase.from('profils').update({ nom }).eq('id', user.id).select()
+    if (error || data.length === 0) {
+      afficherErreur(messageNom, error || REFUS_SILENCIEUX, 'de modifier ton nom')
+    } else {
+      monNom = nom
+      afficherProfil()
+      popupNom.close()
+    }
+  }
+  document.querySelector('#btn-enregistrer-nom').addEventListener('click', enregistrerNom)
+  champNom.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') enregistrerNom()
+  })
 
   chargerListes(user)
   chargerBoiteInvitations(user)
 
-  // Créer une liste (avec le bouton OU la touche Entrée)
+  // ----- La pop-up « Nouvelle liste » -----
+  const popupCreer = document.querySelector('#popup-creer')
   const champTitre = document.querySelector('#titre-liste')
+  const messageCreer = document.querySelector('#message-creer')
+
+  // Ouvrir la pop-up
+  document.querySelector('#btn-ouvrir-creer').addEventListener('click', () => {
+    champTitre.value = ''
+    messageCreer.textContent = ''
+    popupCreer.showModal()
+    champTitre.focus()
+  })
+
+  // Fermer : bouton Annuler, ou clic sur le fond sombre autour
+  document.querySelector('#btn-fermer-creer').addEventListener('click', () => popupCreer.close())
+  popupCreer.addEventListener('click', (e) => {
+    if (e.target === popupCreer) popupCreer.close()
+  })
+
+  // Créer la liste (avec le bouton OU la touche Entrée)
   async function creerListe() {
     const titre = champTitre.value.trim()
-    if (!titre) return
+    if (!titre) {
+      messageCreer.textContent = 'Donne un nom à ta liste.'
+      return
+    }
     const { error } = await supabase.from('listes').insert({ titre })
     if (error) {
-      message.textContent = error.message
+      afficherErreur(messageCreer, error, 'de créer la liste')
     } else {
-      champTitre.value = ''
+      popupCreer.close()
       message.textContent = ''
       chargerListes(user)
     }
@@ -137,7 +398,7 @@ function afficherAccueil(user) {
     if (!code) return
     const { error } = await supabase.rpc('rejoindre_liste', { p_code: code })
     if (error) {
-      messagePopup.textContent = error.message
+      afficherErreur(messagePopup, error, 'de rejoindre la liste')
     } else {
       popup.close()
       chargerListes(user)
@@ -147,6 +408,16 @@ function afficherAccueil(user) {
   champCode.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') rejoindreListe()
   })
+
+  // Arrivé(e) par un lien d'invitation ? On ouvre la pop-up avec le code déjà rempli.
+  // La personne n'a plus qu'à toucher « Rejoindre ».
+  const codeDuLien = lireCodeEnAttente()
+  if (codeDuLien) {
+    oublierCodeEnAttente()
+    champCode.value = codeDuLien
+    messagePopup.textContent = ''
+    popup.showModal()
+  }
 
   document.querySelector('#btn-deconnexion').addEventListener('click', async () => {
     await supabase.auth.signOut()
@@ -166,24 +437,43 @@ async function chargerListes(user) {
   mesListes.innerHTML = ''
   invitees.innerHTML = ''
   if (error) {
-    mesListes.textContent = error.message
+    afficherErreur(mesListes, error, 'de charger tes listes')
     return
+  }
+
+  // Pour les listes où je suis invité(e), on va chercher le nom de leur propriétaire
+  const idsProprios = [...new Set(data.filter((l) => l.proprietaire_id !== user.id).map((l) => l.proprietaire_id))]
+  const nomsProprios = {} // id du propriétaire → son nom
+  if (idsProprios.length > 0) {
+    const { data: profils } = await supabase.from('profils').select('id, nom, courriel').in('id', idsProprios)
+    for (const p of profils || []) nomsProprios[p.id] = p.nom || p.courriel
   }
 
   for (const liste of data) {
     const li = document.createElement('li')
     const bouton = document.createElement('button')
-    bouton.textContent = liste.titre
+    const titre = document.createElement('span')
+    titre.className = 'titre-liste'
+    titre.textContent = liste.titre
+    bouton.append(titre)
     bouton.addEventListener('click', () => afficherListe(liste, user))
     li.appendChild(bouton)
 
-    if (liste.proprietaire_id === user.id) mesListes.appendChild(li)
-    else invitees.appendChild(li)
+    if (liste.proprietaire_id === user.id) {
+      mesListes.appendChild(li)
+    } else {
+      // Sous le titre : « Liste de Marie »
+      const proprio = document.createElement('span')
+      proprio.className = 'proprio-liste'
+      proprio.textContent = 'Liste de ' + (nomsProprios[liste.proprietaire_id] || 'quelqu\'un')
+      bouton.append(proprio)
+      invitees.appendChild(li)
+    }
   }
 
   // Petit message quand une section est vide
   if (mesListes.children.length === 0) {
-    mesListes.innerHTML = '<li class="vide">Tu n\'as pas encore de liste. Crée ta première ci-dessous !</li>'
+    mesListes.innerHTML = '<li class="vide">Tu n\'as pas encore de liste. Touche « + Nouvelle liste » pour créer ta première !</li>'
   }
   if (invitees.children.length === 0) {
     invitees.innerHTML = '<li class="vide">Aucune pour l\'instant. Si on t\'a donné un code, touche « + Rejoindre ».</li>'
@@ -197,7 +487,9 @@ function afficherListe(liste, user) {
   app.innerHTML = `
     <button id="btn-retour">← Retour</button>
     <h1 id="titre"></h1>
+    <div id="zone-renommer"></div>
     <p id="proprio"></p>
+    <div id="zone-anonyme"></div>
     <p id="zone-code"></p>
 
     <!-- Deux colonnes : les cadeaux à gauche, les invités à droite
@@ -218,6 +510,49 @@ function afficherListe(liste, user) {
     <p id="message"></p>
     <div id="zone-supprimer"></div>
     <div id="zone-test"></div>
+
+    <!-- Pop-up des messages anonymes (invité ↔ propriétaire) -->
+    <dialog id="popup-anonyme">
+      <h2 id="titre-anonyme">💌 Messages anonymes</h2>
+      <div id="contenu-anonyme"></div>
+      <div class="popup-boutons">
+        <button id="btn-fermer-anonyme" class="btn-discret">Fermer</button>
+      </div>
+    </dialog>
+
+    <!-- Pop-up pour renommer la liste (propriétaire seulement) -->
+    <dialog id="popup-renommer">
+      <h2>Renommer la liste</h2>
+      <label for="nouveau-titre">Nouveau nom</label>
+      <input id="nouveau-titre" maxlength="100" autocomplete="off" />
+      <p id="message-renommer"></p>
+      <div class="popup-boutons">
+        <button id="btn-fermer-renommer" class="btn-discret">Annuler</button>
+        <button id="btn-enregistrer-titre" class="btn-principal">Enregistrer</button>
+      </div>
+    </dialog>
+
+    <!-- Pop-up pour ajouter ou modifier un cadeau (propriétaire seulement) -->
+    <dialog id="popup-cadeau">
+      <h2 id="titre-popup-cadeau">Ajouter un cadeau</h2>
+      <label for="nom-cadeau">Idée de cadeau <span id="apercu-emoji"></span></label>
+      <input id="nom-cadeau" placeholder="ex. Écharpe en laine" autocomplete="off" />
+      <p class="aide">Astuce : écris <strong>&amp;&amp;</strong> devant un mot pour choisir l'emoji
+        (ex. « Cadeau pour papa &amp;&amp;montre » ⌚). Ce mot ne sera pas affiché.
+        Plusieurs mots : « &amp;&amp;jeu-vidéo ».</p>
+      <label for="prix-cadeau">Prix ($)</label>
+      <input id="prix-cadeau" placeholder="ex. 24,99" inputmode="decimal" autocomplete="off" />
+      <label for="description-cadeau">Description (facultatif)</label>
+      <textarea id="description-cadeau" rows="3" maxlength="500"
+        placeholder="ex. Taille M, couleur bleu marine, pas de laine qui pique"></textarea>
+      <label for="lien-cadeau">Lien (facultatif)</label>
+      <input id="lien-cadeau" placeholder="https://…" inputmode="url" autocomplete="off" />
+      <p id="message-popup-cadeau"></p>
+      <div class="popup-boutons">
+        <button id="btn-fermer-popup-cadeau" class="btn-discret">Annuler</button>
+        <button id="btn-enregistrer-cadeau" class="btn-principal">Ajouter</button>
+      </div>
+    </dialog>
   `
   document.querySelector('#titre').textContent = liste.titre
   document.querySelector('#btn-retour').addEventListener('click', demarrer)
@@ -230,42 +565,164 @@ function afficherListe(liste, user) {
     .single()
     .then(({ data }) => {
       const zone = document.querySelector('#proprio')
-      if (data && zone) zone.textContent = 'Liste de : ' + data.nom + ' (' + data.courriel + ')'
+      // Seulement le nom (le courriel reste privé). Pas de nom ? On affiche le courriel.
+      if (data && zone) zone.textContent = 'Liste de : ' + (data.nom || data.courriel)
     })
 
   // Seul le propriétaire voit le code et peut ajouter des cadeaux
   if (estProprio) {
-    document.querySelector('#zone-code').textContent =
-      "Code d'invitation à partager : " + liste.code_invitation
+    // Le code d'invitation + un bouton pour copier un lien qui permet de rejoindre
+    const zoneCode = document.querySelector('#zone-code')
+    zoneCode.textContent = "Code d'invitation à partager : " + liste.code_invitation
 
-    document.querySelector('#zone-ajout').innerHTML = `
-      <input id="nom-cadeau" placeholder="Idée de cadeau" />
-      <input id="lien-cadeau" placeholder="Lien (facultatif)" />
-      <button id="btn-ajouter">Ajouter</button>
-    `
-    const message = document.querySelector('#message')
-
-    document.querySelector('#btn-ajouter').addEventListener('click', async () => {
-      const nom = document.querySelector('#nom-cadeau').value.trim()
-      const lien = document.querySelector('#lien-cadeau').value.trim()
-      if (!nom) return
-
-      const { error } = await supabase
-        .from('cadeaux')
-        .insert({ liste_id: liste.id, nom, lien: lien || null })
-
-      if (error) {
-        message.textContent = error.message
-      } else {
-        document.querySelector('#nom-cadeau').value = ''
-        document.querySelector('#lien-cadeau').value = ''
-        chargerCadeaux(liste.id, estProprio, user.id)
+    const btnLien = document.createElement('button')
+    btnLien.textContent = "🔗 Copier le lien d'invitation"
+    btnLien.className = 'btn-offrir'
+    btnLien.addEventListener('click', async () => {
+      // Le lien = l'adresse du site + ?rejoindre=CODE
+      const lien = location.origin + '/?rejoindre=' + encodeURIComponent(liste.code_invitation)
+      try {
+        await navigator.clipboard.writeText(lien)
+        btnLien.textContent = '✓ Lien copié ! Colle-le dans un message'
+        setTimeout(() => (btnLien.textContent = "🔗 Copier le lien d'invitation"), 3000)
+      } catch (e) {
+        // Si le navigateur refuse de copier, on affiche le lien pour le copier à la main
+        prompt('Copie ce lien et envoie-le à tes proches :', lien)
       }
     })
+    zoneCode.append(document.createElement('br'), btnLien)
+
+    // ----- Renommer la liste -----
+    const popupTitre = document.querySelector('#popup-renommer')
+    const champTitre = document.querySelector('#nouveau-titre')
+    const messageTitre = document.querySelector('#message-renommer')
+
+    const btnRenommer = document.createElement('button')
+    btnRenommer.textContent = '✏️ Renommer la liste'
+    btnRenommer.className = 'btn-discret'
+    btnRenommer.addEventListener('click', () => {
+      champTitre.value = liste.titre
+      messageTitre.textContent = ''
+      popupTitre.showModal()
+      champTitre.select() // le nom actuel est sélectionné : on peut taper directement par-dessus
+    })
+    document.querySelector('#zone-renommer').append(btnRenommer)
+
+    document.querySelector('#btn-fermer-renommer').addEventListener('click', () => popupTitre.close())
+    popupTitre.addEventListener('click', (e) => {
+      if (e.target === popupTitre) popupTitre.close()
+    })
+
+    async function enregistrerTitre() {
+      const titre = champTitre.value.trim()
+      if (!titre) {
+        messageTitre.textContent = 'Le nom ne peut pas être vide.'
+        return
+      }
+      const { data, error } = await supabase.from('listes').update({ titre }).eq('id', liste.id).select()
+      if (error || data.length === 0) {
+        afficherErreur(messageTitre, error || REFUS_SILENCIEUX, 'de renommer la liste')
+      } else {
+        liste.titre = titre // on garde le nouveau nom (utilisé par « Supprimer cette liste »)
+        document.querySelector('#titre').textContent = titre
+        popupTitre.close()
+      }
+    }
+    document.querySelector('#btn-enregistrer-titre').addEventListener('click', enregistrerTitre)
+    champTitre.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') enregistrerTitre()
+    })
+
+    // Le bouton qui ouvre la pop-up d'ajout
+    document.querySelector('#zone-ajout').innerHTML = `
+      <button id="btn-ajouter">+ Ajouter un cadeau</button>
+    `
+    document.querySelector('#btn-ajouter').addEventListener('click', () => ouvrirPopupCadeau(null))
+
+    const popup = document.querySelector('#popup-cadeau')
+    const messagePopup = document.querySelector('#message-popup-cadeau')
+
+    // Fermer : bouton Annuler, ou clic sur le fond sombre autour
+    document.querySelector('#btn-fermer-popup-cadeau').addEventListener('click', () => popup.close())
+    popup.addEventListener('click', (e) => {
+      if (e.target === popup) popup.close()
+    })
+
+    // Enregistrer (ajout OU modification)
+    async function enregistrerCadeau() {
+      const nom = document.querySelector('#nom-cadeau').value.trim()
+      const lien = document.querySelector('#lien-cadeau').value.trim()
+      // On accepte « 24,99 » comme « 24.99 », et on enlève un éventuel « $ »
+      const texte = document.querySelector('#prix-cadeau').value.replace(',', '.').replace('$', '').trim()
+      const prix = Number(texte)
+
+      if (!nom) {
+        messagePopup.textContent = "Écris l'idée de cadeau."
+        return
+      }
+      if (texte === '' || !Number.isFinite(prix) || prix < 0) {
+        messagePopup.textContent = 'Entre un prix valide (ex. 24,99).'
+        return
+      }
+
+      const description = document.querySelector('#description-cadeau').value.trim()
+      const valeurs = {
+        nom,
+        lien: lien || null,
+        prix: Math.round(prix * 100) / 100,
+        description: description || null,
+      }
+      const { data, error } = cadeauEnModification
+        ? await supabase.from('cadeaux').update(valeurs).eq('id', cadeauEnModification.id).select()
+        : await supabase.from('cadeaux').insert({ liste_id: liste.id, ...valeurs }).select()
+
+      if (error || data.length === 0) {
+        afficherErreur(messagePopup, error || REFUS_SILENCIEUX, "d'enregistrer le cadeau")
+      } else {
+        popup.close()
+        chargerCadeaux(liste.id, estProprio, user.id)
+      }
+    }
+    // Aperçu de l'emoji pendant qu'on tape le nom du cadeau
+    const champNomCadeau = document.querySelector('#nom-cadeau')
+    champNomCadeau.addEventListener('input', () => {
+      document.querySelector('#apercu-emoji').textContent = emojiPourCadeau(champNomCadeau.value)
+    })
+
+    document.querySelector('#btn-enregistrer-cadeau').addEventListener('click', enregistrerCadeau)
+    // La touche Entrée dans un champ d'une ligne enregistre aussi
+    // (pas dans la description : là, Entrée sert à aller à la ligne)
+    for (const champ of popup.querySelectorAll('input')) {
+      champ.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') enregistrerCadeau()
+      })
+    }
   }
 
   chargerCadeaux(liste.id, estProprio, user.id)
   chargerInvites(liste, estProprio)
+
+  // ----- Messages anonymes (étape 13) -----
+  const popupAnonyme = document.querySelector('#popup-anonyme')
+  document.querySelector('#btn-fermer-anonyme').addEventListener('click', () => popupAnonyme.close())
+  popupAnonyme.addEventListener('click', (e) => {
+    if (e.target === popupAnonyme) popupAnonyme.close()
+  })
+  const btnAnonyme = document.createElement('button')
+  btnAnonyme.className = 'btn-discret'
+  if (estProprio) {
+    btnAnonyme.textContent = '💌 Messages anonymes'
+    btnAnonyme.addEventListener('click', () => ouvrirMessagesProprio(liste, btnAnonyme))
+    // On affiche le nombre de conversations sur le bouton
+    supabase.rpc('conversations_de_ma_liste', { p_liste_id: liste.id }).then(({ data }) => {
+      const nb = new Set((data || []).map((m) => m.conversation_id)).size
+      if (nb > 0) btnAnonyme.textContent = '💌 Messages anonymes (' + nb + ')'
+    })
+  } else {
+    btnAnonyme.textContent = '💌 Écrire anonymement au propriétaire'
+    btnAnonyme.addEventListener('click', () => ouvrirMessageInvite(liste))
+  }
+  document.querySelector('#zone-anonyme').append(btnAnonyme)
 
   // Seul le propriétaire peut inviter par courriel
   if (estProprio) {
@@ -290,7 +747,8 @@ function afficherListe(liste, user) {
       const { error } = await supabase.from('invitations').insert({ liste_id: liste.id, courriel })
       if (error) {
         // Code 23505 = cette personne est déjà invitée
-        messageInvite.textContent = error.code === '23505' ? 'Cette personne est déjà invitée.' : error.message
+        if (error.code === '23505') messageInvite.textContent = 'Cette personne est déjà invitée.'
+        else afficherErreur(messageInvite, error, "d'ajouter l'invitation")
       } else {
         champ.value = ''
         messageInvite.textContent = '✓ Invitation ajoutée ! La personne la verra dans sa boîte en se connectant.'
@@ -320,7 +778,7 @@ function afficherListe(liste, user) {
       if (!ok) return
 
       const { error } = await supabase.rpc('supprimer_liste', { p_liste_id: liste.id })
-      if (error) document.querySelector('#message').textContent = error.message
+      if (error) afficherErreur(document.querySelector('#message'), error, 'de supprimer la liste')
       else demarrer() // retour à l'accueil
     })
     document.querySelector('#zone-supprimer').append(bouton)
@@ -338,7 +796,7 @@ function afficherListe(liste, user) {
       if (!ok) return
 
       const { error } = await supabase.rpc('quitter_liste', { p_liste_id: liste.id })
-      if (error) document.querySelector('#message').textContent = error.message
+      if (error) afficherErreur(document.querySelector('#message'), error, 'de quitter la liste')
       else demarrer() // retour à l'accueil
     })
     document.querySelector('#zone-supprimer').append(bouton)
@@ -466,7 +924,7 @@ async function testerSecuriteProprio(liste, ul) {
 async function chargerCadeaux(listeId, estProprio, userId) {
   const { data, error } = await supabase
     .from('cadeaux')
-    .select('id, nom, lien')
+    .select('id, nom, lien, prix, description')
     .eq('liste_id', listeId)
     .order('created_at')
 
@@ -501,16 +959,56 @@ async function chargerCadeaux(listeId, estProprio, userId) {
   if (!ul) return
   ul.innerHTML = ''
   if (error) {
-    ul.textContent = error.message
+    afficherErreur(ul, error, 'de charger les cadeaux')
     return
   }
 
+  // On range les cadeaux par section de prix, puis du moins cher au plus cher
+  data.sort((a, b) => rangCategorie(a.prix) - rangCategorie(b.prix) || (a.prix ?? 0) - (b.prix ?? 0))
+
+  if (data.length === 0) {
+    ul.innerHTML = '<li class="vide">Aucune idée de cadeau pour le moment.</li>'
+  }
+
+  let sectionCourante // pour savoir quand on change de section
   for (const cadeau of data) {
+    // Nouvelle section de prix ? On affiche son titre.
+    const rang = rangCategorie(cadeau.prix)
+    if (rang !== sectionCourante) {
+      sectionCourante = rang
+      const titre = document.createElement('li')
+      titre.className = 'tranche-titre'
+      titre.textContent = rang < CATEGORIES_PRIX.length ? '💰 ' + CATEGORIES_PRIX[rang].nom : 'Prix non précisé'
+      ul.appendChild(titre)
+    }
+
     const li = document.createElement('li')
     const nom = document.createElement('span')
     nom.className = 'nom-cadeau'
-    nom.textContent = cadeau.nom
+    // L'emoji choisi automatiquement selon le nom (voir src/emojis.js), puis le nom
+    const emoji = document.createElement('span')
+    emoji.className = 'emoji-cadeau'
+    emoji.textContent = emojiPourCadeau(cadeau.nom)
+    const texteNom = document.createElement('span')
+    texteNom.className = 'texte-nom-cadeau'
+    texteNom.textContent = nomAffiche(cadeau.nom) // sans les « && » (voir src/emojis.js)
+    nom.append(emoji, texteNom)
+    // Le prix, à droite du nom
+    if (cadeau.prix !== null) {
+      const prix = document.createElement('span')
+      prix.className = 'prix-cadeau'
+      prix.textContent = formaterPrix(cadeau.prix)
+      nom.append(prix)
+    }
     li.append(nom)
+
+    // La description, sous le nom (textContent : un texte ne peut pas injecter de code)
+    if (cadeau.description) {
+      const description = document.createElement('p')
+      description.className = 'description-cadeau'
+      description.textContent = cadeau.description
+      li.append(description)
+    }
 
     // On n'affiche le lien que s'il commence par http:// ou https://
     if (cadeau.lien && /^https?:\/\//i.test(cadeau.lien)) {
@@ -520,6 +1018,15 @@ async function chargerCadeaux(listeId, estProprio, userId) {
       a.target = '_blank'
       a.rel = 'noopener noreferrer'
       li.append(a)
+    }
+
+    // Seul le propriétaire peut modifier un cadeau (nom, prix, lien)
+    if (estProprio) {
+      const modifier = document.createElement('button')
+      modifier.textContent = '✏️ Modifier'
+      modifier.className = 'btn-discret'
+      modifier.addEventListener('click', () => ouvrirPopupCadeau(cadeau))
+      li.append(modifier)
     }
 
     // Seul le propriétaire peut supprimer un cadeau
@@ -545,10 +1052,15 @@ async function chargerCadeaux(listeId, estProprio, userId) {
         bouton.textContent = "🎁 Je l'offre"
         bouton.className = 'btn-offrir'
         bouton.addEventListener('click', async () => {
+          // 🥚 Easter egg : un cadeau « &&infini » ne se coche jamais
+          if (estCadeauInfini(cadeau.nom)) {
+            afficherBulle(messageInfini(cadeau.nom)) // message perso après « : », sinon celui par défaut
+            return
+          }
           const { error } = await supabase.from('cochages').insert({ cadeau_id: cadeau.id })
           if (error) {
             // Code 23505 = « déjà pris » (quelqu'un a coché juste avant nous)
-            alert(error.code === '23505' ? "Oups, quelqu'un vient de le cocher !" : error.message)
+            alert(error.code === '23505' ? "Oups, quelqu'un vient de le cocher !" : traduireErreur(error, 'de cocher ce cadeau').texte)
           }
           chargerCadeaux(listeId, estProprio, userId)
         })
@@ -638,7 +1150,7 @@ function creerDiscussion(cadeauId, liste, userId, recharger) {
     envoyer.disabled = true
     const { error } = await supabase.from('messages').insert({ cadeau_id: cadeauId, contenu })
     if (error) {
-      alert(error.message)
+      alert(traduireErreur(error, "d'envoyer le message").texte)
       envoyer.disabled = false
     } else {
       recharger()
@@ -653,6 +1165,138 @@ function creerDiscussion(cadeauId, liste, userId, recharger) {
   return bloc
 }
 
+// ---------- Messages anonymes (étape 13) ----------
+
+// Fabrique une bulle de message de conversation.
+// « deMoi » : la bulle est à droite (mes messages) ou à gauche (ceux de l'autre)
+function creerBulleConversation(texte, deMoi, auteur, date) {
+  const bulle = document.createElement('div')
+  bulle.className = 'msg-anonyme ' + (deMoi ? 'msg-moi' : 'msg-autre')
+  const entete = document.createElement('small')
+  entete.textContent =
+    auteur + ' · ' + new Date(date).toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'short' })
+  const corps = document.createElement('div')
+  corps.textContent = texte // textContent : un message ne peut pas injecter de code
+  bulle.append(entete, corps)
+  return bulle
+}
+
+// Fabrique un champ + un bouton « Envoyer » (Entrée envoie aussi).
+// « envoyer » est la fonction appelée avec le texte ; elle renvoie une erreur ou rien.
+function creerZoneEnvoi(placeholder, envoyer) {
+  const zone = document.createElement('div')
+  zone.className = 'zone-envoi'
+  const champ = document.createElement('input')
+  champ.placeholder = placeholder
+  champ.maxLength = 1000
+  const bouton = document.createElement('button')
+  bouton.className = 'btn-principal'
+  bouton.textContent = 'Envoyer'
+  const message = document.createElement('p')
+  message.className = 'message-envoi'
+
+  async function action() {
+    const texte = champ.value.trim()
+    if (!texte) return
+    bouton.disabled = true
+    const error = await envoyer(texte)
+    bouton.disabled = false
+    if (error) afficherErreur(message, error, "d'envoyer le message")
+  }
+  bouton.addEventListener('click', action)
+  champ.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') action()
+  })
+  zone.append(champ, bouton, message)
+  return zone
+}
+
+// INVITÉ : ma conversation anonyme avec le propriétaire
+async function ouvrirMessageInvite(liste) {
+  const popup = document.querySelector('#popup-anonyme')
+  const contenu = document.querySelector('#contenu-anonyme')
+  document.querySelector('#titre-anonyme').textContent = '💌 Message anonyme'
+
+  const { data, error } = await supabase.rpc('ma_conversation_anonyme', { p_liste_id: liste.id })
+  contenu.innerHTML = ''
+  const intro = document.createElement('p')
+  intro.className = 'aide'
+  intro.textContent =
+    'Le propriétaire de la liste ne saura pas que c\'est toi. Il pourra te répondre ici.'
+  contenu.append(intro)
+
+  if (error) {
+    const p = document.createElement('p')
+    afficherErreur(p, error, 'de charger la conversation')
+    contenu.append(p)
+  } else {
+    for (const m of data) {
+      contenu.append(creerBulleConversation(m.contenu, !m.du_proprietaire, m.du_proprietaire ? 'Propriétaire' : 'Toi (anonyme)', m.created_at))
+    }
+  }
+
+  contenu.append(
+    creerZoneEnvoi('Écris ton message…', async (texte) => {
+      const { error } = await supabase.rpc('envoyer_message_anonyme', { p_liste_id: liste.id, p_contenu: texte })
+      if (!error) ouvrirMessageInvite(liste) // on recharge la conversation
+      return error
+    }),
+  )
+  if (!popup.open) popup.showModal()
+  contenu.querySelector('input')?.focus()
+}
+
+// PROPRIÉTAIRE : toutes les conversations anonymes de ma liste
+async function ouvrirMessagesProprio(liste, boutonCompteur) {
+  const popup = document.querySelector('#popup-anonyme')
+  const contenu = document.querySelector('#contenu-anonyme')
+  document.querySelector('#titre-anonyme').textContent = '💌 Messages anonymes'
+
+  const { data, error } = await supabase.rpc('conversations_de_ma_liste', { p_liste_id: liste.id })
+  contenu.innerHTML = ''
+
+  if (error) {
+    const p = document.createElement('p')
+    afficherErreur(p, error, 'de charger les messages')
+    contenu.append(p)
+  } else if (data.length === 0) {
+    const p = document.createElement('p')
+    p.className = 'aide'
+    p.textContent = 'Aucun message pour le moment. Tes invités peuvent t\'écrire de façon anonyme.'
+    contenu.append(p)
+  } else {
+    // On regroupe les messages par conversation (« Anonyme 1 », « Anonyme 2 »…)
+    const conversations = new Map() // conversation_id → { numero, messages }
+    for (const m of data) {
+      if (!conversations.has(m.conversation_id)) {
+        conversations.set(m.conversation_id, { numero: m.numero, messages: [] })
+      }
+      conversations.get(m.conversation_id).messages.push(m)
+    }
+    if (boutonCompteur) boutonCompteur.textContent = '💌 Messages anonymes (' + conversations.size + ')'
+
+    for (const [conversationId, conv] of conversations) {
+      const bloc = document.createElement('div')
+      bloc.className = 'conversation-anonyme'
+      const titre = document.createElement('h3')
+      titre.textContent = '🎭 Anonyme ' + conv.numero
+      bloc.append(titre)
+      for (const m of conv.messages) {
+        bloc.append(creerBulleConversation(m.contenu, m.du_proprietaire, m.du_proprietaire ? 'Toi' : 'Anonyme ' + conv.numero, m.created_at))
+      }
+      bloc.append(
+        creerZoneEnvoi('Répondre à Anonyme ' + conv.numero + '…', async (texte) => {
+          const { error } = await supabase.rpc('repondre_message_anonyme', { p_conversation_id: conversationId, p_contenu: texte })
+          if (!error) ouvrirMessagesProprio(liste, boutonCompteur) // on recharge
+          return error
+        }),
+      )
+      contenu.append(bloc)
+    }
+  }
+  if (!popup.open) popup.showModal()
+}
+
 // Propriétaire : les invitations envoyées mais pas encore acceptées
 async function chargerInvitationsEnAttente(listeId) {
   const { data, error } = await supabase
@@ -665,7 +1309,7 @@ async function chargerInvitationsEnAttente(listeId) {
   if (!ul) return
   ul.innerHTML = ''
   if (error) {
-    ul.textContent = error.message
+    afficherErreur(ul, error, 'de charger les invitations en attente')
     return
   }
 
@@ -693,7 +1337,7 @@ async function chargerBoiteInvitations(user) {
   if (!ul) return
   ul.innerHTML = ''
   if (error) {
-    ul.textContent = error.message
+    afficherErreur(ul, error, 'de charger tes invitations')
     return
   }
 
@@ -714,7 +1358,7 @@ async function chargerBoiteInvitations(user) {
     accepter.className = 'btn-offrir'
     accepter.addEventListener('click', async () => {
       const { error } = await supabase.rpc('accepter_invitation', { p_invitation_id: inv.id })
-      if (error) alert(error.message)
+      if (error) alert(traduireErreur(error, "d'accepter l'invitation").texte)
       chargerBoiteInvitations(user)
       chargerListes(user) // la liste apparaît dans « Listes où je suis invité(e) »
     })
@@ -743,7 +1387,7 @@ async function chargerInvites(liste, estProprio) {
   if (!ul) return
   ul.innerHTML = ''
   if (error) {
-    ul.textContent = error.message
+    afficherErreur(ul, error, 'de charger les invités')
     return
   }
   if (data.length === 0) {
@@ -754,7 +1398,8 @@ async function chargerInvites(liste, estProprio) {
   for (const membre of data) {
     const li = document.createElement('li')
     const p = membre.profils
-    li.textContent = p ? p.nom + ' (' + p.courriel + ')' : 'Invité(e)'
+    // Seulement le nom (le courriel reste privé). Pas de nom ? On affiche le courriel.
+    li.textContent = p ? p.nom || p.courriel : 'Invité(e)'
 
     // Le propriétaire peut retirer une personne de la liste
     if (estProprio) {
@@ -783,6 +1428,7 @@ async function demarrer() {
   else afficherConnexion()
 }
 
+memoriserCodeDuLien() // à faire AVANT demarrer(), pour lire ?rejoindre=… dans l'adresse
 demarrer()
 
 // ---------- Thème clair / foncé ----------
