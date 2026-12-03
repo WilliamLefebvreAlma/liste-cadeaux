@@ -485,7 +485,10 @@ function afficherListe(liste, user) {
   const estProprio = liste.proprietaire_id === user.id
 
   app.innerHTML = `
-    <button id="btn-retour">← Retour</button>
+    <div class="barre-liste">
+      <button id="btn-retour">← Retour</button>
+      <button id="btn-rafraichir" class="btn-discret" title="Voir les derniers changements">🔄 Rafraîchir</button>
+    </div>
     <h1 id="titre"></h1>
     <div id="zone-renommer"></div>
     <p id="proprio"></p>
@@ -504,6 +507,7 @@ function afficherListe(liste, user) {
       <aside class="col-invites">
         <h2>⭐ Personnes invitées</h2>
         <ul id="invites"></ul>
+        <div id="zone-anonymat"></div>
         <div id="zone-inviter"></div>
       </aside>
     </div>
@@ -556,6 +560,38 @@ function afficherListe(liste, user) {
   `
   document.querySelector('#titre').textContent = liste.titre
   document.querySelector('#btn-retour').addEventListener('click', demarrer)
+
+  // 🔄 Rafraîchir : on recharge la liste depuis la base de données, pour voir
+  // ce que les autres ont changé pendant qu'on était dessus (cadeaux, cochages,
+  // messages, invités, nouveau nom de la liste…).
+  document.querySelector('#btn-rafraichir').addEventListener('click', async () => {
+    const bouton = document.querySelector('#btn-rafraichir')
+    bouton.disabled = true
+    bouton.textContent = '🔄 Chargement…'
+    const defilement = window.scrollY // pour revenir au même endroit dans la page
+
+    const { data, error } = await supabase
+      .from('listes')
+      .select('id, titre, proprietaire_id, code_invitation')
+      .eq('id', liste.id)
+      .maybeSingle()
+
+    if (error) {
+      alert(traduireErreur(error, 'de rafraîchir la liste').texte)
+      bouton.disabled = false
+      bouton.textContent = '🔄 Rafraîchir'
+      return
+    }
+    if (!data) {
+      // La liste a été supprimée, ou on nous en a retiré(e) entre-temps
+      alert("Cette liste n'existe plus, ou tu n'en fais plus partie.")
+      demarrer()
+      return
+    }
+
+    afficherListe(data, user) // on redessine tout l'écran avec les données fraîches
+    setTimeout(() => window.scrollTo(0, defilement), 400) // le temps que les cadeaux s'affichent
+  })
 
   // Qui est le propriétaire de la liste ?
   supabase
@@ -930,25 +966,20 @@ async function chargerCadeaux(listeId, estProprio, userId) {
 
   // Les invités chargent aussi les cochages. Le propriétaire ne les demande
   // même pas (et de toute façon, la base de données refuserait de les lui donner).
-  const cochages = {} // cadeau_id → { user_id, nom }
+  // (Étape 13 : on passe par une fonction SQL qui renvoie les noms déjà masqués
+  //  pour les invités anonymes, et « est_moi » pour savoir si c'est moi.)
+  const cochages = {} // cadeau_id → { est_moi, nom }
   if (!estProprio && data && data.length > 0) {
-    const { data: lignes } = await supabase
-      .from('cochages')
-      .select('cadeau_id, user_id, profils(nom)')
-      .in('cadeau_id', data.map((c) => c.id))
+    const { data: lignes } = await supabase.rpc('cochages_de_liste', { p_liste_id: listeId })
     for (const ligne of lignes || []) {
-      cochages[ligne.cadeau_id] = { user_id: ligne.user_id, nom: ligne.profils?.nom }
+      cochages[ligne.cadeau_id] = { est_moi: ligne.est_moi, nom: ligne.nom }
     }
   }
 
   // Pareil pour les messages de discussion (étape 3) : invités seulement
   const messages = {} // cadeau_id → liste de messages, du plus ancien au plus récent
   if (!estProprio && data && data.length > 0) {
-    const { data: lignes } = await supabase
-      .from('messages')
-      .select('id, cadeau_id, user_id, contenu, created_at, profils(nom)')
-      .in('cadeau_id', data.map((c) => c.id))
-      .order('created_at')
+    const { data: lignes } = await supabase.rpc('messages_de_liste', { p_liste_id: listeId })
     for (const m of lignes || []) {
       if (!messages[m.cadeau_id]) messages[m.cadeau_id] = []
       messages[m.cadeau_id].push(m)
@@ -1065,7 +1096,7 @@ async function chargerCadeaux(listeId, estProprio, userId) {
           chargerCadeaux(listeId, estProprio, userId)
         })
         li.append(' ', bouton)
-      } else if (coche.user_id === userId) {
+      } else if (coche.est_moi) {
         // C'est moi qui l'offre
         statut.textContent = "✓ C'est toi qui l'offres"
         statut.className = 'statut'
@@ -1120,10 +1151,10 @@ function creerDiscussion(cadeauId, liste, userId, recharger) {
     const p = document.createElement('p')
     const date = new Date(m.created_at).toLocaleString('fr-CA', { dateStyle: 'short', timeStyle: 'short' })
     // textContent (et pas innerHTML) : un message ne peut pas injecter de code dans la page
-    p.textContent = (m.profils?.nom || 'Invité(e)') + ' (' + date + ') : ' + m.contenu
+    p.textContent = (m.nom || 'Invité(e)') + ' (' + date + ') : ' + m.contenu
 
     // On peut supprimer ses propres messages
-    if (m.user_id === userId) {
+    if (m.est_moi) {
       const suppr = document.createElement('button')
       suppr.textContent = '×'
       suppr.className = 'btn-discret'
@@ -1376,12 +1407,64 @@ async function chargerBoiteInvitations(user) {
   }
 }
 
+// Invité(e) : la case « 🕶️ Rester anonyme auprès des autres invités »
+function afficherInterrupteurAnonyme(liste, estAnonyme) {
+  const zone = document.querySelector('#zone-anonymat')
+  if (!zone) return
+  zone.innerHTML = ''
+
+  const etiquette = document.createElement('label')
+  etiquette.className = 'interrupteur-anonyme'
+  const caseACocher = document.createElement('input')
+  caseACocher.type = 'checkbox'
+  caseACocher.checked = estAnonyme
+  const texte = document.createElement('span')
+  texte.textContent = '🕶️ Rester anonyme'
+  etiquette.append(caseACocher, texte)
+
+  const aide = document.createElement('p')
+  aide.className = 'aide-anonyme'
+  aide.textContent = estAnonyme
+    ? 'Les autres invités et le propriétaire de la liste te voient comme « Invité(e) anonyme ».'
+    : 'Ton nom est visible par le propriétaire et les autres invités (liste des invités, cochages, discussions).'
+
+  caseACocher.addEventListener('change', async () => {
+    // Retirer son anonymat : on demande confirmation d'abord
+    if (!caseACocher.checked) {
+      const ok = confirm(
+        'Retirer ton anonymat sur la liste « ' + liste.titre + ' » ?\n\n' +
+        'Le propriétaire verra ton nom dans la liste des invités, et les autres invités ' +
+        'le verront aussi dans « Offert par … » et dans les discussions (même pour tes anciens messages).'
+      )
+      if (!ok) {
+        caseACocher.checked = true // on annule : la case reste cochée
+        return
+      }
+    }
+
+    caseACocher.disabled = true
+    const { error } = await supabase.rpc('changer_anonymat', {
+      p_liste_id: liste.id,
+      p_anonyme: caseACocher.checked,
+    })
+    if (error) {
+      caseACocher.checked = !caseACocher.checked // on remet comme avant
+      afficherErreur(aide, error, 'de changer ton anonymat')
+      caseACocher.disabled = false
+      return
+    }
+    // On recharge les invités (et l'interrupteur avec le bon texte)
+    chargerInvites(liste, false)
+  })
+
+  zone.append(etiquette, aide)
+}
+
 // Affiche les personnes invitées sur la liste
 async function chargerInvites(liste, estProprio) {
-  const { data, error } = await supabase
-    .from('membres')
-    .select('user_id, profils(nom, courriel)')
-    .eq('liste_id', liste.id)
+  // Fonction SQL (étape 13) : les noms des invités anonymes sont déjà masqués
+  // pour les autres invités. Le propriétaire, lui, voit les vrais noms.
+  const { data, error } = await supabase.rpc('invites_de_liste', { p_liste_id: liste.id })
 
   const ul = document.querySelector('#invites')
   if (!ul) return
@@ -1390,6 +1473,13 @@ async function chargerInvites(liste, estProprio) {
     afficherErreur(ul, error, 'de charger les invités')
     return
   }
+
+  // L'interrupteur « rester anonyme », pour les invités seulement
+  if (!estProprio) {
+    const moi = data.find((m) => m.est_moi)
+    afficherInterrupteurAnonyme(liste, moi ? moi.anonyme : false)
+  }
+
   if (data.length === 0) {
     ul.textContent = "Personne pour l'instant."
     return
@@ -1397,21 +1487,29 @@ async function chargerInvites(liste, estProprio) {
 
   for (const membre of data) {
     const li = document.createElement('li')
-    const p = membre.profils
-    // Seulement le nom (le courriel reste privé). Pas de nom ? On affiche le courriel.
-    li.textContent = p ? p.nom || p.courriel : 'Invité(e)'
+    const nom = document.createElement('span')
+    nom.textContent = membre.nom
+    // Petites précisions : « (toi) », et 🕶️ quand la personne est anonyme
+    if (membre.est_moi) nom.textContent += ' (toi)'
+    if (membre.anonyme && membre.est_moi) {
+      nom.textContent += ' 🕶️'
+      nom.title = 'Tu es anonyme : les autres (et le propriétaire) ne voient pas ton nom'
+    }
+    li.append(nom)
 
-    // Le propriétaire peut retirer une personne de la liste
+    // Le propriétaire peut retirer une personne de la liste, même anonyme :
+    // il utilise son « jeton » (un numéro secret qui ne révèle pas qui c'est).
     if (estProprio) {
       const retirer = document.createElement('button')
       retirer.textContent = 'Retirer'
       retirer.className = 'btn-discret'
       retirer.addEventListener('click', async () => {
-        await supabase
-          .from('membres')
-          .delete()
-          .eq('liste_id', liste.id)
-          .eq('user_id', membre.user_id)
+        if (!confirm('Retirer « ' + membre.nom + ' » de la liste ?')) return
+        const { error } = await supabase.rpc('retirer_membre', {
+          p_liste_id: liste.id,
+          p_jeton: membre.jeton,
+        })
+        if (error) alert(traduireErreur(error, 'de retirer cette personne').texte)
         chargerInvites(liste, estProprio)
       })
       li.append(' ', retirer)

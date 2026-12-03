@@ -336,6 +336,19 @@ button:disabled { opacity: 0.5; cursor: default; }
   padding: 8px 0;
   margin-top: 12px;
 }
+/* En haut de l'écran d'une liste : « ← Retour » et « 🔄 Rafraîchir » côte à côte
+   (à gauche, pour ne pas toucher le bouton ☀️/🌙 en haut à droite) */
+.barre-liste {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.barre-liste #btn-retour { margin-top: 0; }
+#btn-rafraichir {
+  margin: 0;
+  padding: 6px 14px;
+}
 #btn-deconnexion {
   display: block;
   margin: 32px auto 0;
@@ -478,6 +491,37 @@ li.vide {
 }
 #boite-invitations li.vide { border-top: none; display: block; }
 .texte-invitation { flex: 1 1 100%; }
+
+/* ---------- Rester anonyme (colonne des invités, invité·e seulement) ---------- */
+#zone-anonymat:not(:empty) {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--bordure);
+}
+.interrupteur-anonyme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text);
+}
+.interrupteur-anonyme input {
+  /* une grande case, facile à toucher sur téléphone */
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  accent-color: var(--vert);
+}
+.aide-anonyme {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-doux);
+}
 
 /* ---------- Inviter par courriel (colonne des invités, propriétaire) ---------- */
 #zone-inviter h3 {
